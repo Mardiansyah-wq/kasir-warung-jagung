@@ -266,6 +266,8 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        $this->call(MenuImageSeeder::class);
+
         $this->command?->info('Akun owner: owner@warungjagung.test / owner123');
         $this->command?->info('Akun staff: staff@warungjagung.test / staff123');
         $this->command?->info('Menu contoh Jagung Bakar WJT berhasil disiapkan.');
