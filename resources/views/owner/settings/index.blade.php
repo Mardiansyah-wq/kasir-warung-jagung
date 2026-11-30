@@ -53,7 +53,7 @@
             @if ($discountsEnabled)
                 <p class="muted">
                     Panel diskon tampil di halaman kasir. Setiap diskon yang diberikan tercatat
-                    di log aktivitas owner beserta nominal, alasan, dan nama staff.
+                    di log aktivitas owner beserta nominal, nama staff, dan alasan jika diisi.
                 </p>
             @else
                 <p class="muted">

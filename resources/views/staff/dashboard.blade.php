@@ -465,7 +465,7 @@
             <a href="{{ route('account.index') }}" class="quick quick-link">
                 <span class="sd-quick-icon">@include('partials.nav-icon', ['name' => 'user'])</span>
                 <span class="sd-quick-copy">
-                    <strong>Akun Saya</strong>
+                    <strong>Profil Saya</strong>
                     <span class="muted">Profil &amp; password</span>
                 </span>
             </a>

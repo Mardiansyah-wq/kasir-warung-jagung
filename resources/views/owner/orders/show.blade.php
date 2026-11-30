@@ -62,6 +62,15 @@
             content: '';
         }
 
+        body.page-owner-order-show .order-timeline-item.status-cancelled::before {
+            background: var(--brand-red);
+        }
+
+        body.page-owner-order-show .order-timeline-item.status-paid::before,
+        body.page-owner-order-show .order-timeline-item.status-ready::before {
+            background: #1e7039;
+        }
+
         body.page-owner-order-show .order-timeline-row {
             display: flex;
             flex-wrap: wrap;
@@ -117,7 +126,7 @@
         @if ($order->editLogs->isNotEmpty())
             <ol class="order-timeline-list">
                 @foreach ($order->editLogs as $log)
-                    <li class="order-timeline-item">
+                    <li class="order-timeline-item {{ $log->actionTone() }}">
                         <div class="order-timeline-row">
                             <span class="status {{ $log->actionTone() }}">{{ $log->actionLabel() }}</span>
                             <time class="order-timeline-time" datetime="{{ $log->created_at?->toIso8601String() }}">
@@ -135,7 +144,7 @@
     </section>
 
     <p class="hint no-print" style="text-align: center; margin-top: 14px">
-        Owner hanya dapat melihat pesanan dan pembayaran.
+        Owner hanya melihat. Semua perubahan tercatat di bawah.
     </p>
 @endsection
 

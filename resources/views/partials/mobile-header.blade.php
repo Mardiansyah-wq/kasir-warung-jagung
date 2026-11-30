@@ -14,6 +14,7 @@
         'Laporan' => 'Laporan',
         'Cabang' => 'Cabang',
         'Pengaturan' => 'Pengaturan',
+        'Profil Saya' => 'Profil',
     ];
 
     // Urutan tab mobile. Sisanya tetap bisa dibuka lewat tombol menu (drawer).

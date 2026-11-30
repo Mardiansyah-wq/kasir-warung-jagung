@@ -14,7 +14,7 @@ class Navigation
     public static function for(User $user): array
     {
         $secondary = [
-            ['label' => 'Akun Saya', 'route' => 'account.index', 'active' => 'account.*', 'icon' => 'user'],
+            ['label' => 'Profil Saya', 'route' => 'account.index', 'active' => 'account.*', 'icon' => 'user'],
         ];
 
         if ($user->isOwner()) {

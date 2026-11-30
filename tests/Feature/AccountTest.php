@@ -20,7 +20,7 @@ class AccountTest extends TestCase
         $this->actingAs($owner)
             ->get(route('account.index'))
             ->assertOk()
-            ->assertSee('Akun Saya')
+            ->assertSee('Profil Saya')
             ->assertSee('Pemilik Warung')
             ->assertSee('Ganti Password')
             ->assertSee('class="pa-avatar-person"', false);
@@ -33,7 +33,7 @@ class AccountTest extends TestCase
         $this->actingAs($staff)
             ->get(route('account.index'))
             ->assertOk()
-            ->assertSee('Akun Saya')
+            ->assertSee('Profil Saya')
             ->assertDontSee('src=""', false);
     }
 

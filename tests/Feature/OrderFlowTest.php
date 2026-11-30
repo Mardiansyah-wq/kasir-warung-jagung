@@ -798,7 +798,7 @@ class OrderFlowTest extends TestCase
             ->assertSee('Budi')
             ->assertSee('Riwayat Pembayaran')
             ->assertSee('Tunai')
-            ->assertSee('Owner hanya dapat melihat pesanan dan pembayaran.');
+            ->assertSee('Owner hanya melihat. Semua perubahan tercatat di bawah.');
 
         $this->actingAs($owner)
             ->get(route('owner.dashboard'))

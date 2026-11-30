@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Akun Saya - Jagung Bakar WJT')
+@section('title', 'Profil Saya - Jagung Bakar WJT')
 
 @section('body_class', 'page-account')
 
@@ -340,7 +340,7 @@
             </div>
 
             <div class="pa-identity">
-                <span class="pa-eyebrow">Akun Saya</span>
+                <span class="pa-eyebrow">Profil Saya</span>
                 <h1>{{ $user->name }}</h1>
                 <p>{{ $user->email }}</p>
                 <div class="pa-meta">
