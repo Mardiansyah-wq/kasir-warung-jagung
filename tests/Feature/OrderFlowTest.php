@@ -437,7 +437,7 @@ class OrderFlowTest extends TestCase
         $this->actingAs($staff)
             ->get(route('staff.pos.index'))
             ->assertOk()
-            ->assertDontSee('Mulai Masak');
+            ->assertDontSee('Masak &amp; Cetak', false);
 
         $this->actingAs($staff)
             ->get(route('staff.pos.show', $order))
@@ -494,6 +494,33 @@ class OrderFlowTest extends TestCase
         $this->actingAs($staff)
             ->post(route('staff.orders.cancel', $order))
             ->assertSessionHasErrors('order');
+    }
+
+    public function test_starting_cooking_opens_the_receipt_for_printing(): void
+    {
+        [$branch, $staff] = $this->makeStaff();
+        [, $variant] = $this->makeMenu($branch, 'Jagung Bakar', Menu::CATEGORY_MAKANAN, 10000, 10);
+
+        $order = $this->createOrder($staff);
+        $this->addItem($staff, $order, $variant, 1);
+
+        $this->actingAs($staff)
+            ->from(route('staff.pos.show', $order))
+            ->patch(route('staff.orders.status', $order), ['status' => Order::STATUS_PROCESSING])
+            ->assertRedirect(route('staff.orders.show', ['order' => $order, 'print' => 1]))
+            ->assertSessionHas('status');
+
+        $this->assertSame(Order::STATUS_PROCESSING, $order->fresh()->status);
+
+        $this->actingAs($staff)
+            ->get(route('staff.orders.show', ['order' => $order, 'print' => 1]))
+            ->assertOk()
+            ->assertSee('data-auto-print', false);
+
+        $this->actingAs($staff)
+            ->get(route('staff.orders.show', $order))
+            ->assertOk()
+            ->assertDontSee('data-auto-print', false);
     }
 
     public function test_items_can_be_added_after_payment_as_addons_and_old_items_are_locked(): void

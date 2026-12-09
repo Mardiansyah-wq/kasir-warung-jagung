@@ -190,7 +190,7 @@
                                     @method('PATCH')
                                     @if ($order->isOpen())
                                         <input type="hidden" name="status" value="processing">
-                                        <button type="submit" class="btn btn-sm btn-ghost">Mulai Masak</button>
+                                        <button type="submit" class="btn btn-sm btn-ghost">Masak &amp; Cetak</button>
                                     @elseif ($order->isProcessing())
                                         <input type="hidden" name="status" value="ready">
                                         <button type="submit" class="btn btn-sm btn-ghost">Siap</button>

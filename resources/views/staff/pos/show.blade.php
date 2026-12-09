@@ -441,7 +441,7 @@
                                         @csrf
                                         @method('PATCH')
                                         <input type="hidden" name="status" value="processing">
-                                        <button type="submit" class="btn btn-sm">Mulai Masak</button>
+                                        <button type="submit" class="btn btn-sm">Mulai Masak &amp; Cetak Struk</button>
                                     </form>
                                 @elseif ($order->isProcessing())
                                     <form method="POST" action="{{ route('staff.orders.status', $order) }}">

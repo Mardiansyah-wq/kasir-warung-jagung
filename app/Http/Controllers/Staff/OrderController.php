@@ -212,6 +212,12 @@ class OrderController extends Controller
 
         $order = $orders->updateStatus($request->user(), $order, $data['status']);
 
+        if ($order->isProcessing()) {
+            return redirect()
+                ->route('staff.orders.show', ['order' => $order, 'print' => 1])
+                ->with('status', 'Pesanan '.$order->queueLabel().' mulai dimasak. Struk dibuka untuk dicetak.');
+        }
+
         return redirect()
             ->back()
             ->with('status', 'Status pesanan '.$order->queueLabel().' menjadi '.$order->statusLabel().'.');

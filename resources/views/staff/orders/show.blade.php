@@ -79,7 +79,7 @@
                                 @csrf
                                 @method('PATCH')
                                 <input type="hidden" name="status" value="processing">
-                                <button type="submit" class="btn btn-sm">Mulai Masak</button>
+                                <button type="submit" class="btn btn-sm">Mulai Masak &amp; Cetak Struk</button>
                             </form>
                         @elseif ($order->isProcessing())
                             <form method="POST" action="{{ route('staff.orders.status', $order) }}">
@@ -152,6 +152,20 @@
 @endsection
 
 @push('scripts')
+    @if (request()->boolean('print'))
+        <script data-auto-print>
+            window.addEventListener('load', function () {
+                window.print();
+
+                if (window.history.replaceState) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('print');
+                    window.history.replaceState({}, '', url);
+                }
+            });
+        </script>
+    @endif
+
     <script>
         document.querySelectorAll('[data-print]').forEach(function (button) {
             button.addEventListener('click', function () {
