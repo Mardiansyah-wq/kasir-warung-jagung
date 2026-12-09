@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
-use Symfony\Component\Process\Process;
 
 class MenuImageService
 {
@@ -24,6 +24,10 @@ class MenuImageService
      */
     public function store(UploadedFile $file): array
     {
+        if (! extension_loaded('gd') || ! function_exists('imagewebp')) {
+            throw new RuntimeException('Gambar gagal diproses: ekstensi GD dengan dukungan WebP tidak aktif.');
+        }
+
         $workDir = sys_get_temp_dir().'/menu-image-'.Str::uuid();
         File::ensureDirectoryExists($workDir);
 
@@ -31,12 +35,24 @@ class MenuImageService
         $fullOutput = $workDir.'/full.webp';
         $thumbOutput = $workDir.'/thumb.webp';
 
-        $orientation = $this->orientationFilter($input);
-        $disableAutorotate = $orientation !== null;
+        $source = null;
+        $oriented = null;
+        $fullImage = null;
+        $thumbImage = null;
 
         try {
-            $this->runFfmpeg($this->filterChain($orientation, false), $input, $fullOutput, 80, $disableAutorotate);
-            $this->runFfmpeg($this->filterChain($orientation, true), $input, $thumbOutput, 75, $disableAutorotate);
+            if (! is_string($input) || ! is_file($input)) {
+                throw new RuntimeException('Gambar gagal diproses: file input tidak ditemukan.');
+            }
+
+            $source = $this->createImageFromFile($input);
+            $oriented = $this->applyExifOrientation($source, $input);
+
+            $fullImage = $this->resizeFit($oriented, self::FULL_MAX_WIDTH);
+            $this->saveWebp($fullImage, $fullOutput, 80);
+
+            $thumbImage = $this->resizeCropSquare($oriented, self::THUMB_SIZE);
+            $this->saveWebp($thumbImage, $thumbOutput, 75);
 
             $base = 'menus/'.Str::uuid();
             $imagePath = $base.'.webp';
@@ -64,6 +80,20 @@ class MenuImageService
                 'thumb_path' => $thumbPath,
             ];
         } finally {
+            foreach ([$thumbImage, $fullImage] as $img) {
+                if ($img instanceof GdImage && $img !== $oriented && $img !== $source) {
+                    imagedestroy($img);
+                }
+            }
+
+            if ($oriented instanceof GdImage && $oriented !== $source) {
+                imagedestroy($oriented);
+            }
+
+            if ($source instanceof GdImage) {
+                imagedestroy($source);
+            }
+
             File::deleteDirectory($workDir);
         }
     }
@@ -77,88 +107,130 @@ class MenuImageService
         }
     }
 
-    private function runFfmpeg(
-        string $filter,
-        string $input,
-        string $output,
-        int $quality,
-        bool $disableAutorotate = false,
-    ): void {
-        $command = [
-            (string) config('menu.ffmpeg_path', 'ffmpeg'),
-            '-hide_banner',
-            '-loglevel', 'error',
-            '-y',
-        ];
-
-        if ($disableAutorotate) {
-            $command[] = '-noautorotate';
-        }
-
-        array_push(
-            $command,
-            '-i', $input,
-            '-vf', $filter,
-            '-c:v', 'libwebp',
-            '-quality', (string) $quality,
-            '-compression_level', '6',
-            '-map_metadata', '-1',
-            '-an',
-            '-sn',
-            $output,
-        );
-
-        $process = new Process($command);
-
-        $process->setTimeout(30);
-        $process->run();
-
-        if (! $process->isSuccessful() || ! is_file($output)) {
-            throw new RuntimeException('Gambar gagal diproses: '.trim($process->getErrorOutput()));
-        }
-    }
-
-    private function filterChain(?string $orientation, bool $thumbnail): string
+    private function createImageFromFile(string $input): GdImage
     {
-        $filters = [];
+        $info = @getimagesize($input);
 
-        if ($orientation !== null) {
-            $filters[] = $orientation;
+        if (! is_array($info) || empty($info['mime'])) {
+            throw new RuntimeException('Gambar gagal diproses: format gambar tidak dikenali.');
         }
 
-        if ($thumbnail) {
-            $size = self::THUMB_SIZE;
-            $filters[] = "scale={$size}:{$size}:force_original_aspect_ratio=increase";
-            $filters[] = "crop={$size}:{$size}";
-        } else {
-            $max = self::FULL_MAX_WIDTH;
-            $filters[] = "scale=w='min(iw,{$max})':h='min(ih,{$max})':force_original_aspect_ratio=decrease";
+        $image = match ($info['mime']) {
+            'image/jpeg', 'image/jpg' => @imagecreatefromjpeg($input),
+            'image/png' => @imagecreatefrompng($input),
+            'image/webp' => @imagecreatefromwebp($input),
+            'image/gif' => @imagecreatefromgif($input),
+            default => throw new RuntimeException('Gambar gagal diproses: tipe MIME '.$info['mime'].' tidak didukung.'),
+        };
+
+        if (! ($image instanceof GdImage)) {
+            throw new RuntimeException('Gambar gagal diproses: gagal membaca data gambar.');
         }
 
-        return implode(',', $filters);
+        return $image;
     }
 
-    private function orientationFilter(string $input): ?string
+    private function applyExifOrientation(GdImage $image, string $input): GdImage
     {
         if (! function_exists('exif_read_data')) {
-            return null;
+            return $image;
         }
 
         $exif = @exif_read_data($input);
 
         if (! is_array($exif) || ! isset($exif['Orientation'])) {
-            return null;
+            return $image;
         }
 
-        return match ((int) $exif['Orientation']) {
-            2 => 'hflip',
-            3 => 'hflip,vflip',
-            4 => 'vflip',
-            5 => 'transpose=clock_flip',
-            6 => 'transpose=clock',
-            7 => 'transpose=cclock_flip',
-            8 => 'transpose=cclock',
-            default => null,
+        $orientation = (int) $exif['Orientation'];
+
+        if (in_array($orientation, [2, 5, 7], true)) {
+            @imageflip($image, IMG_FLIP_HORIZONTAL);
+        }
+
+        return match ($orientation) {
+            3, 4 => imagerotate($image, 180, 0) ?: $image,
+            5, 6 => imagerotate($image, -90, 0) ?: $image,
+            7, 8 => imagerotate($image, 90, 0) ?: $image,
+            default => $image,
         };
+    }
+
+    private function resizeFit(GdImage $source, int $maxSize): GdImage
+    {
+        $srcW = imagesx($source);
+        $srcH = imagesy($source);
+
+        if ($srcW <= 0 || $srcH <= 0) {
+            throw new RuntimeException('Gambar gagal diproses: dimensi gambar tidak valid.');
+        }
+
+        $scale = min(1.0, $maxSize / $srcW, $maxSize / $srcH);
+        $dstW = max(1, (int) round($srcW * $scale));
+        $dstH = max(1, (int) round($srcH * $scale));
+
+        $dst = imagecreatetruecolor($dstW, $dstH);
+        if (! ($dst instanceof GdImage)) {
+            throw new RuntimeException('Gambar gagal diproses: gagal membuat kanvas gambar.');
+        }
+
+        $this->prepareAlphaCanvas($dst);
+        imagecopyresampled($dst, $source, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
+
+        return $dst;
+    }
+
+    private function resizeCropSquare(GdImage $source, int $size): GdImage
+    {
+        $srcW = imagesx($source);
+        $srcH = imagesy($source);
+
+        if ($srcW <= 0 || $srcH <= 0) {
+            throw new RuntimeException('Gambar gagal diproses: dimensi thumbnail tidak valid.');
+        }
+
+        $scale = max($size / $srcW, $size / $srcH);
+        $scaledW = max($size, (int) ceil($srcW * $scale));
+        $scaledH = max($size, (int) ceil($srcH * $scale));
+
+        $temp = imagecreatetruecolor($scaledW, $scaledH);
+        if (! ($temp instanceof GdImage)) {
+            throw new RuntimeException('Gambar gagal diproses: gagal membuat kanvas sementara.');
+        }
+
+        $this->prepareAlphaCanvas($temp);
+        imagecopyresampled($temp, $source, 0, 0, 0, 0, $scaledW, $scaledH, $srcW, $srcH);
+
+        $cropX = max(0, (int) floor(($scaledW - $size) / 2));
+        $cropY = max(0, (int) floor(($scaledH - $size) / 2));
+
+        $thumb = imagecreatetruecolor($size, $size);
+        if (! ($thumb instanceof GdImage)) {
+            imagedestroy($temp);
+            throw new RuntimeException('Gambar gagal diproses: gagal membuat kanvas thumbnail.');
+        }
+
+        $this->prepareAlphaCanvas($thumb);
+        imagecopy($thumb, $temp, 0, 0, $cropX, $cropY, $size, $size);
+        imagedestroy($temp);
+
+        return $thumb;
+    }
+
+    private function prepareAlphaCanvas(GdImage $canvas): void
+    {
+        imagealphablending($canvas, false);
+        imagesavealpha($canvas, true);
+        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefilledrectangle($canvas, 0, 0, imagesx($canvas), imagesy($canvas), $transparent);
+        }
+    }
+
+    private function saveWebp(GdImage $image, string $output, int $quality): void
+    {
+        if (! imagewebp($image, $output, $quality) || ! is_file($output)) {
+            throw new RuntimeException('Gambar gagal diproses: gagal menyimpan output WebP.');
+        }
     }
 }
